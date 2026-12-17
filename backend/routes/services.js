@@ -1,9 +1,21 @@
 const express = require('express');
 const router = express.Router();
-const { getServices, getService, createService, updateService, deleteService } = require('../controllers/serviceController');
+const {
+  getServices,
+  getService,
+  createService,
+  updateService,
+  deleteService,
+} = require('../controllers/serviceController');
 const { protect, adminOnly } = require('../middleware/auth');
 
-router.get('/', getServices);
+router.get(
+  '/',
+  (req, res, next) => (req.query.all === 'true' ? next() : getServices(req, res)),
+  protect,
+  adminOnly,
+  getServices,
+);
 router.get('/:id', getService);
 router.post('/', protect, adminOnly, createService);
 router.put('/:id', protect, adminOnly, updateService);

@@ -6,8 +6,16 @@
     "dev": "concurrently \"npm run server\" \"npm run client\"",
     "server": "cd backend && npm run dev",
     "client": "cd frontend && npm start",
-    "install-all": "cd backend && npm install && cd ../frontend && npm install",
-    "seed": "cd backend && node seed.js"
+    "install-all": "npm ci && npm --prefix backend ci && npm --prefix frontend ci",
+    "seed": "cd backend && node seed.js",
+    "test": "node --test backend/test/*.test.js",
+    "build": "npm --prefix frontend run build",
+    "smoke": "node tests/smoke.cjs"
   },
-  "devDependencies": { "concurrently": "^8.2.2" }
+  "devDependencies": {
+    "concurrently": "^8.2.2",
+    "playwright": "^1.66.0",
+    "prettier": "^3.10.3"
+  },
+  "private": true
 }

@@ -1,0 +1,35 @@
+name: Salon checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+    env:
+      TEST_MONGO_URI: mongodb://127.0.0.1:27017
+      MONGO_URI: mongodb://127.0.0.1:27017/abeela_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm run install-all
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium --only-shell
+      - name: Exercise the customer and administrator flows
+        run: |
+          export JWT_SECRET=$(openssl rand -hex 32)
+          export SEED_ADMIN_PASSWORD=$(openssl rand -hex 16)
+          npm run seed
+          node backend/server.js &
+          npm run client &
+          curl --fail --retry 15 --retry-connrefused --retry-delay 1 http://localhost:3000/
+          curl --fail --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:5000/api/health
+          npm run smoke

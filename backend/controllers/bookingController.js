@@ -1,7 +1,22 @@
+const fail = require('../middleware/fail');
 const Booking = require('../models/Booking');
-const Service = require('../models/Service');
+const { quote, reserve, available } = require('../services/appointments');
+const { check, any, times, staff } = require('../services/schedule');
 
-const TIME_SLOTS = ['9:00 AM','10:00 AM','11:00 AM','12:00 PM','1:00 PM','2:00 PM','3:00 PM','4:00 PM','5:00 PM'];
+const endpoint = (handler) => async (req, res) => {
+  try {
+    await handler(req, res);
+  } catch (err) {
+    fail(res, err);
+  }
+};
+
+async function owned(req) {
+  const booking = await Booking.findById(req.params.id);
+  check(booking, 'Booking not found', 404);
+  check(req.user.role === 'admin' || booking.user.equals(req.user._id), 'Not authorized', 403);
+  return booking;
+}
 
 exports.getBookings = async (req, res) => {
   try {
@@ -12,107 +27,77 @@ exports.getBookings = async (req, res) => {
       .sort({ date: -1 });
     res.json({ success: true, count: bookings.length, bookings });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    fail(res, err);
   }
 };
 
-exports.getBooking = async (req, res) => {
-  try {
-    const booking = await Booking.findById(req.params.id)
-      .populate('user', 'name email phone')
-      .populate('service', 'name price duration category');
-    if (!booking) return res.status(404).json({ success: false, message: 'Booking not found' });
-    if (req.user.role !== 'admin' && booking.user._id.toString() !== req.user._id.toString())
-      return res.status(403).json({ success: false, message: 'Not authorized' });
-    res.json({ success: true, booking });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
-  }
-};
+exports.getBooking = endpoint(async (req, res) => {
+  const booking = await owned(req);
+  await booking.populate('user', 'name email phone');
+  await booking.populate('service', 'name price duration category');
+  res.json({ success: true, booking });
+});
 
-exports.createBooking = async (req, res) => {
-  try {
-    const { serviceId, stylist, date, timeSlot, notes } = req.body;
-    if (!serviceId || !stylist || !date || !timeSlot)
-      return res.status(400).json({ success: false, message: 'All fields are required' });
-    const service = await Service.findById(serviceId);
-    if (!service) return res.status(404).json({ success: false, message: 'Service not found' });
+exports.createBooking = endpoint(async (req, res) => {
+  check(req.user.role === 'user', 'Customer account required', 403);
+  const { serviceIds, serviceId, stylist, date, timeSlot, notes } = req.body;
+  const details = await quote(serviceIds ?? [serviceId]);
+  const booking = new Booking({ ...details, user: req.user._id, notes });
+  await reserve(booking, date, stylist, timeSlot);
+  await booking.save();
+  res.status(201).json({ success: true, booking });
+});
 
-    // Conflict check
-    if (stylist !== 'Any Available') {
-      const conflict = await Booking.findOne({
-        stylist, date: new Date(date), timeSlot, status: { $ne: 'cancelled' },
-      });
-      if (conflict)
-        return res.status(400).json({ success: false, message: 'This slot is already booked for that stylist' });
-    }
-
-    const booking = await Booking.create({
-      user: req.user._id, service: serviceId, stylist,
-      date: new Date(date), timeSlot, notes, price: service.price,
-    });
-    const populated = await booking.populate(['user', 'service']);
-    res.status(201).json({ success: true, booking: populated });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
-  }
-};
-
-exports.updateBooking = async (req, res) => {
-  try {
-    const booking = await Booking.findById(req.params.id);
-    if (!booking) return res.status(404).json({ success: false, message: 'Booking not found' });
-    if (req.user.role !== 'admin' && booking.user.toString() !== req.user._id.toString())
-      return res.status(403).json({ success: false, message: 'Not authorized' });
-
-    const { stylist, date, timeSlot, notes, status } = req.body;
-    if (stylist) booking.stylist = stylist;
-    if (date) booking.date = new Date(date);
-    if (timeSlot) booking.timeSlot = timeSlot;
-    if (notes !== undefined) booking.notes = notes;
-    if (status && req.user.role === 'admin') booking.status = status;
-    await booking.save();
-    const updated = await Booking.findById(booking._id).populate('user', 'name email').populate('service', 'name price');
-    res.json({ success: true, booking: updated });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
-  }
-};
-
-exports.cancelBooking = async (req, res) => {
-  try {
-    const booking = await Booking.findById(req.params.id);
-    if (!booking) return res.status(404).json({ success: false, message: 'Booking not found' });
-    if (req.user.role !== 'admin' && booking.user.toString() !== req.user._id.toString())
-      return res.status(403).json({ success: false, message: 'Not authorized' });
+async function change(req, res, cancel) {
+  const booking = await owned(req);
+  check(['pending', 'confirmed'].includes(booking.status), 'Appointment is closed', 409);
+  const { stylist, date, timeSlot, notes, status } = req.body;
+  if (cancel || status === 'cancelled') {
     booking.status = 'cancelled';
-    await booking.save();
-    res.json({ success: true, message: 'Booking cancelled' });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    booking.hours = [];
+  } else {
+    if (status !== undefined) {
+      check(req.user.role === 'admin', 'Admin access required', 403);
+      booking.status = status;
+    }
+    if (date !== undefined || stylist !== undefined || timeSlot !== undefined) {
+      await reserve(
+        booking,
+        date ?? booking.date.toISOString().slice(0, 10),
+        stylist ?? booking.stylist,
+        timeSlot ?? booking.timeSlot,
+      );
+    }
+    if (notes !== undefined) booking.notes = notes;
   }
-};
+  await booking.save();
+  res.json({ success: true, booking });
+}
+
+exports.updateBooking = endpoint((req, res) => change(req, res, false));
+exports.cancelBooking = endpoint((req, res) => change(req, res, true));
+
+exports.getAvailableSlots = endpoint(async (req, res) => {
+  const { date, stylist = any, serviceIds, bookingId } = req.query;
+  let minutes = 60;
+  if (bookingId) {
+    const existing = await owned({ user: req.user, params: { id: bookingId } });
+    minutes = existing.minutes;
+  } else if (serviceIds !== undefined) {
+    check(typeof serviceIds === 'string', 'Invalid services');
+    minutes = (await quote(serviceIds.split(','))).minutes;
+  }
+  const options = await available(date, stylist, minutes, bookingId || undefined);
+  const free = [...new Set(options.map((o) => o.timeSlot))];
+  res.json({ success: true, available: free, booked: times.filter((t) => !free.includes(t)) });
+});
 
 exports.deleteBooking = async (req, res) => {
   try {
     await Booking.findByIdAndDelete(req.params.id);
     res.json({ success: true, message: 'Booking deleted' });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
-  }
-};
-
-exports.getAvailableSlots = async (req, res) => {
-  try {
-    const { date, stylist } = req.query;
-    const filter = { date: new Date(date), status: { $ne: 'cancelled' } };
-    if (stylist && stylist !== 'Any Available') filter.stylist = stylist;
-    const booked = await Booking.find(filter).select('timeSlot');
-    const bookedSlots = booked.map((b) => b.timeSlot);
-    const available = TIME_SLOTS.filter((s) => !bookedSlots.includes(s));
-    res.json({ success: true, available, booked: bookedSlots });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    fail(res, err);
   }
 };
 
@@ -124,22 +109,26 @@ exports.getReports = async (req, res) => {
     const avgBookingValue = completed.length ? totalRevenue / completed.length : 0;
 
     // Revenue by service
-    const revenueByService = {};
-    completed.forEach((b) => {
-      const name = b.service?.name || 'Unknown';
-      revenueByService[name] = (revenueByService[name] || 0) + b.price;
-    });
+    const revenueByService = Object.create(null);
+    for (const booking of completed) {
+      for (const item of booking.items) {
+        revenueByService[item.name] = (revenueByService[item.name] || 0) + item.price;
+      }
+    }
 
     // Bookings by day of week
     const byDay = { Mon: 0, Tue: 0, Wed: 0, Thu: 0, Fri: 0, Sat: 0, Sun: 0 };
     bookings.forEach((b) => {
-      const day = new Date(b.date).toLocaleDateString('en-US', { weekday: 'short' });
+      const day = new Date(b.date).toLocaleDateString('en-US', {
+        timeZone: 'UTC',
+        weekday: 'short',
+      });
       if (byDay[day] !== undefined) byDay[day]++;
     });
 
     // Stylist performance
     const stylistStats = {};
-    ['Hemamali', 'Wageesha', 'Nishadi', 'Rasula'].forEach((s) => {
+    staff.forEach((s) => {
       const sCompleted = completed.filter((b) => b.stylist === s);
       stylistStats[s] = {
         bookings: bookings.filter((b) => b.stylist === s).length,
@@ -151,16 +140,23 @@ exports.getReports = async (req, res) => {
     // Monthly revenue
     const monthlyRevenue = {};
     completed.forEach((b) => {
-      const key = new Date(b.date).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+      const key = new Date(b.date).toLocaleDateString('en-US', {
+        timeZone: 'UTC',
+        month: 'short',
+        year: 'numeric',
+      });
       monthlyRevenue[key] = (monthlyRevenue[key] || 0) + b.price;
     });
 
     res.json({
       success: true,
       data: {
-        totalRevenue, avgBookingValue,
+        totalRevenue,
+        avgBookingValue,
         totalBookings: bookings.length,
-        completionRate: bookings.length ? Math.round((completed.length / bookings.length) * 100) : 0,
+        completionRate: bookings.length
+          ? Math.round((completed.length / bookings.length) * 100)
+          : 0,
         byStatus: {
           pending: bookings.filter((b) => b.status === 'pending').length,
           confirmed: bookings.filter((b) => b.status === 'confirmed').length,
@@ -174,6 +170,6 @@ exports.getReports = async (req, res) => {
       },
     });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    fail(res, err);
   }
 };

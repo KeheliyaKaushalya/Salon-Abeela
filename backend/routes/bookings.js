@@ -1,8 +1,14 @@
 const express = require('express');
 const router = express.Router();
 const {
-  getBookings, getBooking, createBooking, updateBooking,
-  cancelBooking, deleteBooking, getAvailableSlots, getReports,
+  getBookings,
+  getBooking,
+  createBooking,
+  updateBooking,
+  cancelBooking,
+  deleteBooking,
+  getAvailableSlots,
+  getReports,
 } = require('../controllers/bookingController');
 const { protect, adminOnly } = require('../middleware/auth');
 

@@ -1,7 +1,7 @@
 .navbar {
   position: fixed;
   top: 0;
-  left: 0;        /* Added to ensure alignment */
+  left: 0; /* Added to ensure alignment */
   width: 100%;
   z-index: 500;
   padding: 20px 0;
@@ -184,7 +184,13 @@
   }
 }
 
-/* CRITICAL: Prevents content from hiding behind the fixed navbar */
-body {
-  padding-top: 80px; 
+.navbar {
+  background: var(--cream);
+  border-bottom: 1px solid var(--border);
+}
+.navbar .logo-sub {
+  color: var(--muted);
+}
+.navbar .nav-links a.nav-cta {
+  color: white !important;
 }

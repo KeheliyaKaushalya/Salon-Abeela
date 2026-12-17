@@ -1,10 +1,10 @@
 @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400&family=Jost:wght@300;400;500;600&display=swap');
 
 :root {
-  --forest: #1B211A;
+  --forest: #1b211a;
   --green: #628141;
-  --sage: #8BAE66;
-  --sand: #EBD5AB;
+  --sage: #8bae66;
+  --sand: #ebd5ab;
   --sand-l: #f5ead5;
   --cream: #faf7f0;
   --warm: #f5f0e8;
@@ -539,4 +539,59 @@ textarea {
 
 .fade-up {
   animation: fadeUp 0.5s ease forwards;
+}
+:focus-visible {
+  outline: 3px solid #a66a2a;
+  outline-offset: 3px;
+}
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (max-width: 600px) {
+  .form-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .modal-box {
+    min-width: 0;
+    padding: 18px;
+  }
+  .modal-footer {
+    flex-wrap: wrap;
+  }
+  .modal-footer .btn {
+    padding: 12px;
+  }
+  .page-header h1 {
+    overflow-wrap: anywhere;
+  }
+}
+.filter-tabs,
+.toolbar {
+  flex-wrap: wrap;
+}
+.toolbar > div {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 600px) {
+  .content {
+    padding: 20px 16px;
+  }
+  .ftab {
+    padding: 10px 11px;
+  }
+  .auth-page {
+    padding: 100px 16px 32px;
+  }
 }

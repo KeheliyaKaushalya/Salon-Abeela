@@ -1,3 +1,4 @@
+const fail = require('../middleware/fail');
 const User = require('../models/User');
 
 exports.getAllUsers = async (req, res) => {
@@ -5,7 +6,7 @@ exports.getAllUsers = async (req, res) => {
     const users = await User.find().sort({ createdAt: -1 });
     res.json({ success: true, count: users.length, users });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    fail(res, err);
   }
 };
 
@@ -15,28 +16,38 @@ exports.getUser = async (req, res) => {
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
     res.json({ success: true, user });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    fail(res, err);
   }
 };
 
 exports.updateUser = async (req, res) => {
+  if (req.user._id.equals(req.params.id))
+    return res
+      .status(403)
+      .json({ success: false, message: 'Use your profile to edit your own account' });
   try {
     const { name, email, phone, role, isActive } = req.body;
     const user = await User.findByIdAndUpdate(
-      req.params.id, { name, email, phone, role, isActive }, { new: true }
+      req.params.id,
+      { $set: { name, email, phone, role, isActive }, $inc: { tokenVersion: 1 } },
+      { new: true, runValidators: true },
     );
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
     res.json({ success: true, user });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    fail(res, err);
   }
 };
 
 exports.deleteUser = async (req, res) => {
+  if (req.user._id.equals(req.params.id))
+    return res
+      .status(403)
+      .json({ success: false, message: 'Use your profile to edit your own account' });
   try {
     await User.findByIdAndDelete(req.params.id);
     res.json({ success: true, message: 'User deleted' });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    fail(res, err);
   }
 };
