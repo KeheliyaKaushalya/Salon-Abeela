@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Navbar from './components/Navbar';
@@ -13,9 +13,20 @@ import Profile from './pages/Profile';
 import './assets/global.css';
 
 const ProtectedRoute = ({ children, adminOnly }) => {
+  const location = useLocation();
   const { user, loading } = useAuth();
   if (loading) return <div className="loading">Loading…</div>;
-  if (!user) return <Navigate to="/login" />;
+  if (!user)
+    return (
+      <Navigate
+        replace
+        to="/login"
+        state={{
+          booking: location.pathname === '/booking',
+          service: new URLSearchParams(location.search).get('service'),
+        }}
+      />
+    );
   if (adminOnly && user.role !== 'admin') return <Navigate to="/" />;
   return children;
 };
