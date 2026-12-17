@@ -1,119 +1,121 @@
-import React, { useState, useEffect } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { CalendarDays, Menu, X, UserRound, LogOut } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import './Navbar.css';
 
-const Navbar = () => {
+export default function Navbar() {
   const { user, logout } = useAuth();
+  const admin = user?.role === 'admin';
   const navigate = useNavigate();
   const location = useLocation();
-  const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
-
+  const toggle = useRef(null);
   useEffect(() => {
-    const fn = () => setScrolled(window.scrollY > 40);
-    window.addEventListener('scroll', fn);
-    return () => window.removeEventListener('scroll', fn);
-  }, []);
-
-  const isActive = (p) => location.pathname === p;
-
-  const handleLogout = () => {
-    logout();
-    navigate('/');
     setOpen(false);
-  };
-
+    const target = document.getElementById(location.hash.slice(1));
+    if (target) target.scrollIntoView();
+    else window.scrollTo({ top: 0, behavior: 'instant' });
+    const names = {
+      '/login': 'Sign in',
+      '/register': 'Register',
+      '/booking': 'Book an appointment',
+      '/my-bookings': 'My bookings',
+      '/profile': 'Profile',
+      '/admin': 'Dashboard',
+      '/reports': 'Reports',
+    };
+    document.title = (names[location.pathname] || 'Beauty & Wellness') + ' | Salon Abeela';
+  }, [location]);
+  useEffect(() => {
+    if (!open) return;
+    const escape = (e) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+        toggle.current?.focus();
+      }
+    };
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [open]);
   return (
-    <nav className={`navbar ${scrolled ? 'scrolled' : ''}`}>
-      <div className="nav-inner">
-        <Link to="/" className="logo">
-          <span className="logo-gem">✦</span>
-          <div>
-            <span className="logo-name">Salon Abeela</span>
-            <span className="logo-sub">Beauty & Wellness</span>
-          </div>
+    <header className="site-head">
+      <nav aria-label="Main" className="site-bar">
+        <Link to="/" className="wordmark">
+          <img src="/favicon.svg" alt="" width="40" height="40" />
+          Salon Abeela
         </Link>
-
-        <div className={`nav-links ${open ? 'open' : ''}`}>
-          <Link to="/" className={isActive('/') ? 'active' : ''} onClick={() => setOpen(false)}>
+        {open && (
+          <button
+            className="veil"
+            tabIndex={-1}
+            aria-label="Dismiss navigation"
+            onClick={() => setOpen(false)}
+          />
+        )}
+        <div
+          className={'site-links ' + (open ? 'expanded' : '')}
+          id="main-menu"
+          onClick={() => setOpen(false)}
+        >
+          <Link className={location.pathname === '/' && !location.hash ? 'current' : ''} to="/">
             Home
           </Link>
-          <Link
-            to="/booking"
-            className={isActive('/booking') ? 'active' : ''}
-            onClick={() => setOpen(false)}
-          >
-            Book Now
-          </Link>
-          <a href="/#about" onClick={() => setOpen(false)}>
-            About
-          </a>
-          <a href="/#contact" onClick={() => setOpen(false)}>
-            Contact
-          </a>
-
-          {user ? (
+          {admin ? (
             <>
-              {user.role === 'admin' && (
-                <>
-                  <Link
-                    to="/admin"
-                    className={isActive('/admin') ? 'active' : ''}
-                    onClick={() => setOpen(false)}
-                  >
-                    Dashboard
-                  </Link>
-                  <Link
-                    to="/reports"
-                    className={isActive('/reports') ? 'active' : ''}
-                    onClick={() => setOpen(false)}
-                  >
-                    Reports
-                  </Link>
-                </>
-              )}
-              {user.role === 'user' && (
-                <Link
-                  to="/my-bookings"
-                  className={isActive('/my-bookings') ? 'active' : ''}
-                  onClick={() => setOpen(false)}
-                >
-                  My Bookings
-                </Link>
-              )}
-              <Link
-                to="/profile"
-                className={isActive('/profile') ? 'active' : ''}
-                onClick={() => setOpen(false)}
-              >
-                Profile
-              </Link>
-              <span className="nav-username">Hi, {user.name.split(' ')[0]}</span>
-              <button className="nav-signout" onClick={handleLogout}>
-                Sign Out
-              </button>
+              <NavLink to="/admin">Dashboard</NavLink>
+              <NavLink to="/reports">Reports</NavLink>
             </>
           ) : (
-            <Link to="/login" className="nav-cta" onClick={() => setOpen(false)}>
-              Sign In
-            </Link>
+            <>
+              {[
+                ['services', 'Services'],
+                ['about', 'About'],
+                ['contact', 'Visit us'],
+              ].map(([id, name]) => (
+                <Link
+                  key={id}
+                  className={location.hash === '#' + id ? 'current' : ''}
+                  to={'/#' + id}
+                >
+                  {name}
+                </Link>
+              ))}
+              {user && <NavLink to="/my-bookings">My bookings</NavLink>}
+            </>
+          )}
+          <NavLink className="account" to={user ? '/profile' : '/login'}>
+            <UserRound size={17} />
+            {user ? 'Profile' : 'Sign in'}
+          </NavLink>
+          {user && (
+            <button
+              className="exit"
+              onClick={() => {
+                logout();
+                navigate('/');
+              }}
+            >
+              <LogOut size={16} />
+              Sign out
+            </button>
           )}
         </div>
-
+        <Link className="book-action" to={admin ? '/admin' : '/booking'}>
+          <CalendarDays size={17} />
+          {admin ? 'Manage visits' : 'Book now'}
+        </Link>
         <button
-          className={`hamburger ${open ? 'open' : ''}`}
-          onClick={() => setOpen(!open)}
-          aria-expanded={open}
+          ref={toggle}
+          className="nav-toggle"
           aria-label="Menu"
+          aria-controls="main-menu"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
         >
-          <span />
-          <span />
-          <span />
+          {open ? <X /> : <Menu />}
         </button>
-      </div>
-    </nav>
+      </nav>
+    </header>
   );
-};
-
-export default Navbar;
+}
