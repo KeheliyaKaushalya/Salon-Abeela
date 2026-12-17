@@ -1,3 +1,4 @@
+import { UserRound, Clock3, CalendarDays } from 'lucide-react';
 import { serviceName, useSlots, salonDate, stylists } from '../services/schedule';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
@@ -112,7 +113,9 @@ export default function MyBookings() {
           <div className="loading">Loading your appointments…</div>
         ) : filtered.length === 0 ? (
           <div className="empty-state">
-            <div style={{ fontSize: 32, color: 'var(--sage)' }}>✦</div>
+            <div style={{ fontSize: 32, color: 'var(--sage)' }}>
+              <CalendarDays />
+            </div>
             <h3>No bookings found</h3>
             <p>Book your first appointment and start your beauty journey.</p>
             <Link to="/booking" className="btn btn-primary">
@@ -136,9 +139,13 @@ export default function MyBookings() {
                     <div>
                       <h3>{serviceName(b)}</h3>
                       <div className="bk-meta">
-                        <span>👤 {b.stylist}</span>
-                        <span>🕐 {b.timeSlot}</span>
-                        <span>💰 Rs.{b.price}</span>
+                        <span>
+                          <UserRound size={15} /> {b.stylist}
+                        </span>
+                        <span>
+                          <Clock3 size={15} /> {b.timeSlot}
+                        </span>
+                        <span>Rs. {b.price}</span>
                       </div>
                       {b.notes && <p className="bk-notes">"{b.notes}"</p>}
                     </div>
