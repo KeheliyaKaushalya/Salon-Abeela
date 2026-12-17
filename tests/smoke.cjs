@@ -23,7 +23,15 @@ async function smoke() {
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
         page.url(),
       );
-    await page.goto('/register');
+    await page.goto('/');
+    await checkWidth();
+    assert.equal((await page.request.get('/favicon.svg')).status(), 200);
+    await button('Menu').click();
+    await page.keyboard.press('Escape');
+    assert.equal(await button('Menu').getAttribute('aria-expanded'), 'false');
+    await button('Nails').click();
+    await page.locator('.menu-item').filter({ hasText: 'Manicure' }).click();
+    await button('Register').click();
     const password = randomUUID();
     for (const [key, value] of Object.entries({
       name: 'Demo Visitor',
@@ -34,9 +42,10 @@ async function smoke() {
       await page.locator('input[name=' + key + ']').fill(value);
     }
     await page.locator('button[type=submit]').click();
-    await page.waitForURL(baseURL + '/');
-    await page.goto('/booking');
-    await page.locator('.svc-row').filter({ hasText: 'Manicure' }).click();
+    await page.locator('.svc-row.sel').filter({ hasText: 'Manicure' }).waitFor();
+    await page.getByLabel('Search services').fill('Pedicure');
+    await page.locator('.svc-row').first().waitFor();
+    assert.equal(await page.locator('.svc-row').count(), 1);
     await page.locator('.svc-row').filter({ hasText: 'Pedicure' }).click();
     await checkWidth();
     await page.locator('.step-actions button').click();
