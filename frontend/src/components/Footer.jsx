@@ -7,12 +7,12 @@ const Footer = () => (
     <div className="footer-top">
       <div className="footer-brand">
         <div className="footer-logo">
-          <span>✦</span> Salon Abeela
+          <img src="/favicon.svg" width="36" height="36" alt="" /> Salon Abeela
         </div>
         <p>
-          Where beauty meets artistry.
+          Anuradhapura, Sri Lanka
           <br />
-          Your transformation begins here.
+          Established in 2018.
         </p>
       </div>
       <div className="footer-cols">
@@ -21,7 +21,7 @@ const Footer = () => (
           <Link to="/">Home</Link>
           <Link to="/booking">Book Now</Link>
           <a href="/#about">About</a>
-          <a href="/#contact">Contact</a>
+          <a href="/#contact">Visit us</a>
         </div>
         <div className="footer-col">
           <h4>Services</h4>
