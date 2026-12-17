@@ -3,9 +3,15 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import './Auth.css';
+import { Eye, EyeOff } from 'lucide-react';
 
 const Auth = () => {
   const location = useLocation();
+  const [visible, setVisible] = useState(false);
+  const destination = location.state?.booking
+    ? '/booking' +
+      (location.state.service ? '?service=' + encodeURIComponent(location.state.service) : '')
+    : '/';
   const isReg = location.pathname === '/register';
   const { login, register, user } = useAuth();
   const navigate = useNavigate();
@@ -22,8 +28,8 @@ const Auth = () => {
   const [errors, setErrors] = useState({});
 
   useEffect(() => {
-    if (user) navigate(user.role === 'admin' ? '/admin' : '/');
-  }, [user, navigate]);
+    if (user) navigate(user.role === 'admin' ? '/admin' : destination, { replace: true });
+  }, [user, navigate, destination]);
 
   const ch = (e) => {
     setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
@@ -50,7 +56,6 @@ const Auth = () => {
       if (mode === 'login') {
         const u = await login(form.email, form.password);
         toast.success(`Welcome back, ${u.name.split(' ')[0]}!`);
-        navigate(u.role === 'admin' ? '/admin' : '/');
       } else {
         await register({
           name: form.name,
@@ -60,7 +65,6 @@ const Auth = () => {
           gender: form.gender,
         });
         toast.success('Welcome to Salon Abeela!');
-        navigate('/');
       }
     } catch (err) {
       toast.error(err?.response?.data?.message || 'Something went wrong');
@@ -75,13 +79,15 @@ const Auth = () => {
       <div className="auth-wrap">
         <div className="auth-brand">
           <Link to="/" className="auth-logo">
-            <span>✦</span> Salon Abeela
+            <img src="/favicon.svg" width="40" height="40" alt="" /> Salon Abeela
           </Link>
           <h1>{mode === 'login' ? 'Welcome Back' : 'Create Account'}</h1>
           <p>
-            {mode === 'login'
-              ? 'Sign in to manage your appointments'
-              : 'Join our beauty community today'}
+            {location.state?.booking
+              ? 'Sign in or register to continue your booking.'
+              : mode === 'login'
+                ? 'Sign in to manage your appointments'
+                : 'Join our beauty community today'}
           </p>
         </div>
 
@@ -162,8 +168,16 @@ const Auth = () => {
 
             <div className="form-group">
               <label htmlFor="password">Password *</label>
+              <button
+                type="button"
+                className="toggle-password"
+                aria-label={visible ? 'Hide password' : 'Show password'}
+                onClick={() => setVisible(!visible)}
+              >
+                {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
               <input
-                type="password"
+                type={visible ? 'text' : 'password'}
                 id="password"
                 name="password"
                 value={form.password}
@@ -171,6 +185,7 @@ const Auth = () => {
                 placeholder="••••••••"
                 className={errors.password ? 'input-err' : ''}
               />
+              {mode === 'reg' && <small>Use at least 10 characters.</small>}
               {errors.password && <span className="form-error">{errors.password}</span>}
             </div>
 
@@ -178,7 +193,7 @@ const Auth = () => {
               <div className="form-group">
                 <label htmlFor="confirmPassword">Confirm Password *</label>
                 <input
-                  type="password"
+                  type={visible ? 'text' : 'password'}
                   id="confirmPassword"
                   name="confirmPassword"
                   value={form.confirmPassword}
