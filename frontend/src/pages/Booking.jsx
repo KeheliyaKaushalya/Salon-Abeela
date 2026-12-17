@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import API from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -12,6 +12,9 @@ const Booking = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
 
+  const [params] = useSearchParams();
+  const initial = params.get('service');
+  const [query, setQuery] = useState('');
   const [step, setStep] = useState(1);
   const [services, setServices] = useState([]);
   const [selected, setSelected] = useState([]);
@@ -41,11 +44,17 @@ const Booking = () => {
     API.get('/services')
       .then(({ data }) => {
         setServices(data.services);
+        if (initial) setSelected(data.services.filter((s) => s._id === initial));
         setCatalog('ready');
       })
       .catch(() => setCatalog('error'));
-  }, [user, navigate]);
+  }, [user, navigate, initial]);
 
+  const matches = services.filter(
+    (s) =>
+      (category === 'All' || category === s.category) &&
+      s.name.toLowerCase().includes(query.trim().toLowerCase()),
+  );
   // Toggle service selection
   const toggleService = (svc) => {
     setSlot('');
@@ -152,8 +161,8 @@ const Booking = () => {
           <span className="tag" style={{ color: 'var(--sage)' }}>
             Appointments
           </span>
-          <h1>Book Your Session</h1>
-          <p>Choose one or more services, select your stylist, and pick a perfect time.</p>
+          <h1>Book an appointment</h1>
+          <p>Choose your services, then select a stylist and start time.</p>
         </div>
       </div>
 
@@ -209,6 +218,27 @@ const Booking = () => {
               {catalog === 'ready' && !services.length && (
                 <p>No services are currently available.</p>
               )}
+              {selected.length > 0 && (
+                <div className="chosen" aria-label="Selected services">
+                  {selected.map((s) => (
+                    <button
+                      key={s._id}
+                      aria-label={'Remove ' + s.name}
+                      onClick={() => toggleService(s)}
+                    >
+                      {s.name} <span aria-hidden="true">×</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              <input
+                className="service-search"
+                aria-label="Search services"
+                type="search"
+                placeholder="Search services"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
               <div className="categories" aria-label="Service categories">
                 {['All', ...new Set(services.map((s) => s.category))].map((c) => (
                   <button key={c} aria-pressed={category === c} onClick={() => setCategory(c)}>
@@ -216,34 +246,46 @@ const Booking = () => {
                   </button>
                 ))}
               </div>
+              {catalog === 'ready' && services.length > 0 && !matches.length && (
+                <p role="status">
+                  No matches.{' '}
+                  <button
+                    className="clear-search"
+                    onClick={() => {
+                      setCategory('All');
+                      setQuery('');
+                    }}
+                  >
+                    Clear filters
+                  </button>
+                </p>
+              )}
               <div className="svc-list">
-                {services
-                  .filter((s) => category === 'All' || s.category === category)
-                  .map((s) => {
-                    const isSel = selected.find((x) => x._id === s._id);
-                    return (
-                      <button
-                        key={s._id}
-                        aria-pressed={Boolean(isSel)}
-                        className={`svc-row ${isSel ? 'sel' : ''}`}
-                        onClick={() => toggleService(s)}
-                      >
-                        <div className="sr-left">
-                          <div className={`svc-check ${isSel ? 'checked' : ''}`}>
-                            {isSel ? '✓' : ''}
-                          </div>
-                          <span className="sr-icon">{s.icon}</span>
-                          <div>
-                            <span className="sr-name">{s.name}</span>
-                            <span className="sr-dur">
-                              {s.duration} · {s.category}
-                            </span>
-                          </div>
+                {matches.map((s) => {
+                  const isSel = selected.find((x) => x._id === s._id);
+                  return (
+                    <button
+                      key={s._id}
+                      aria-pressed={Boolean(isSel)}
+                      className={`svc-row ${isSel ? 'sel' : ''}`}
+                      onClick={() => toggleService(s)}
+                    >
+                      <div className="sr-left">
+                        <div className={`svc-check ${isSel ? 'checked' : ''}`}>
+                          {isSel ? '✓' : '+'}
                         </div>
-                        <span className="sr-price">Rs.{s.price}</span>
-                      </button>
-                    );
-                  })}
+
+                        <div>
+                          <span className="sr-name">{s.name}</span>
+                          <span className="sr-dur">
+                            {s.duration} · {s.category}
+                          </span>
+                        </div>
+                      </div>
+                      <span className="sr-price">Rs.{s.price}</span>
+                    </button>
+                  );
+                })}
               </div>
 
               <div className="step-actions">
@@ -252,7 +294,7 @@ const Booking = () => {
                   onClick={() => goStep(2)}
                   disabled={selected.length === 0}
                 >
-                  Continue ({selected.length} service{selected.length !== 1 ? 's' : ''})
+                  Continue {selected.length > 0 && ' · Rs. ' + totalPrice.toLocaleString('en-US')}
                 </button>
               </div>
             </div>
@@ -370,9 +412,7 @@ const Booking = () => {
                         key={s._id}
                         style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}
                       >
-                        <strong style={{ fontSize: 13 }}>
-                          {s.icon} {s.name}
-                        </strong>
+                        <strong style={{ fontSize: 13 }}>{s.name}</strong>
                         <span style={{ color: 'var(--green)', fontWeight: 600, fontSize: 13 }}>
                           Rs.{s.price}
                         </span>
@@ -444,9 +484,7 @@ const Booking = () => {
             <p aria-live="polite">{totalDuration} min · One visit</p>
             {selected.map((s) => (
               <div key={s._id} className="sb-row">
-                <span>
-                  {s.icon} {s.name}
-                </span>
+                <span>{s.name}</span>
                 <strong>Rs.{s.price}</strong>
               </div>
             ))}
